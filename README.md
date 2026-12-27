@@ -47,7 +47,7 @@ vessel                                     # open the TUI
 | Path | Purpose |
 | --- | --- |
 | `~/.vessel/` | Data dir (override with `VESSEL_HOME`) |
-| `~/.vessel/config.json` | API providers for the built-in loop |
+| `~/.vessel/config.json` | API providers for the built-in loop, and `reviewAfter`: how long a model score counts as current (default `30d`) |
 | `~/.vessel/evidence.json` | Per-model quality priors, seeded from `evidence.default.json`, user-editable |
 | `~/.vessel/sessions/` | Event log per session |
 | `~/.vessel/outcomes.jsonl` | Recorded pass/fail/unknown outcomes |
@@ -60,7 +60,8 @@ vessel                                     # open the TUI
 | --- | --- |
 | `vessel` / `vessel tui` | Open the TUI |
 | `vessel run "<task>"` | Route and run a task (`--dry-run`, `--verify`, `--tier`, `--adapter`, `--model`, `--effort`, `--autonomy`, `--cwd`) |
-| `vessel roster` | Show reachable routes and why others are unavailable |
+| `vessel roster` | Show reachable routes with each model's score and review age, and why others are unavailable |
+| `vessel evidence` | Show newer scores that came with vessel next to yours; `accept <model>` or `--all` takes them |
 | `vessel sessions` | List sessions |
 | `vessel logs <id>` | Print a session's event log |
 | `vessel resume <id> "<prompt>"` | Continue a session on the same route |
