@@ -53,6 +53,8 @@ It uses whatever subscriptions the user is already logged into through each CLI'
 
 - `vessel roster` shows the reachable routes and why each unreachable adapter is unavailable (not installed / not logged in / no models).
 - Evidence lives in `~/.vessel/evidence.json` (`{models: {[id]: {provider, score, costPerTask?, source, reviewed}}}`), seeded on first run from `evidence.default.json` in the repo. vessel never hardcodes model ids in code; new models appear because a CLI lists them, and get prior 0.5 until evidence is added.
+- `vessel roster` shows how long ago each score was reviewed and marks it `old` past `reviewAfter` in `config.json` (default `30d`). The age is shown only; it does not change the ranking.
+- When the repo's `evidence.default.json` has a later review or a new model, `vessel evidence` lists it next to yours. `evidence.json` changes only through `vessel evidence accept` or by hand.
 
 ### 4. TUI (`vessel` with no args, or `vessel tui`)
 

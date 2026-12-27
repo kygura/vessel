@@ -4,11 +4,12 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { ADAPTERS } from "./adapters/index.ts";
 import { PI_SANDBOX_NOTE } from "./adapters/pi.ts";
-import { loadEvidence } from "./core/config.ts";
+import { type EvidenceEntry, acceptEvidence, ageDays, evidenceUpdates, loadConfig, loadEvidence, loadShippedEvidence, reviewAfterDays } from "./core/config.ts";
 import { errMsg } from "./core/proc.ts";
 import { Autonomy, Effort, Tier, type RouterEvent, type SessionRecord } from "./core/types.ts";
 import { duration, trunc, usd } from "./format.ts";
 import { type RunUpdate, editNotice, rateSession, resumeTask, runTask, trustProject } from "./run.ts";
+import { resolve as resolveModel } from "./routing/evaluate.ts";
 import { buildRoster } from "./routing/roster.ts";
 import { getSession, listSessions, readEvents } from "./sessions.ts";
 
@@ -17,7 +18,9 @@ const USAGE: Record<string, string> = {
            [--adapter ID] [--model M] [--effort low|medium|high]
            [--autonomy read|edit|full] [--cwd DIR]
   Route the task to the best reachable agent CLI + model and run it. --dry-run stops after the ranked table.`,
-  roster: "vessel roster\n  Reachable routes, and why each unavailable adapter is unavailable.",
+  roster: "vessel roster\n  Reachable routes with the score and review age of each model, and why each unavailable adapter is unavailable.",
+  evidence: `vessel evidence [accept <model>...|--all]
+  Newer scores that came with vessel, next to yours. Nothing changes until you accept one.`,
   sessions: "vessel sessions\n  List sessions: id, time, task, route, tier, outcome, cost.",
   logs: "vessel logs <id>\n  Print a session's event log (id or unique prefix).",
   resume: `vessel resume <id> "<prompt>" [--verify CMD] [--autonomy read|edit|full]
@@ -123,12 +126,44 @@ function sigint() {
   return ac.signal;
 }
 
+/** "50d ago, old" once the review date is past config.json's reviewAfter. */
+function reviewAge(e: EvidenceEntry, limitDays: number, now: number): string {
+  const days = ageDays(e.reviewed, now);
+  return days === undefined ? "no date" : `${days}d ago${days > limitDays ? ", old" : ""}`;
+}
+
 async function cmdRoster() {
-  const roster = await buildRoster(ADAPTERS, { evidence: loadEvidence(), useCache: false });
-  console.log(table([["adapter", "model"], ...roster.routes.map((r) => [r.adapter, r.model])]));
+  const evidence = loadEvidence();
+  const limit = reviewAfterDays(loadConfig().reviewAfter);
+  const now = Date.now();
+  const roster = await buildRoster(ADAPTERS, { evidence, useCache: false });
+  console.log(table([["adapter", "model", "score", "reviewed"], ...roster.routes.map((r) => {
+    const e = evidence.models[resolveModel(evidence, r.model)];
+    return [r.adapter, r.model, e ? e.score.toFixed(2) : "0.50", e ? reviewAge(e, limit, now) : "never"];
+  })]));
+  const newer = evidenceUpdates(evidence, loadShippedEvidence()).length;
+  if (newer) console.log(`\nnote: ${newer} newer score${newer === 1 ? "" : "s"} to look at: vessel evidence`);
   if (roster.unavailable.length) console.log(`\nunavailable:\n${table(roster.unavailable.map((u) => [u.adapter, u.reason]))}`);
   for (const a of new Set(roster.routes.map((r) => r.adapter))) if (a !== "codex") console.log(`\nnote: ${editNotice(a)}`);
   if (roster.routes.some((r) => r.adapter === "pi")) console.log(`\nnote: ${PI_SANDBOX_NOTE}`);
+}
+
+function cmdEvidence(args: string[]) {
+  const evidence = loadEvidence();
+  const updates = evidenceUpdates(evidence, loadShippedEvidence());
+  if (args[0] === "accept") {
+    const names = args.slice(1);
+    if (!names.length) return fail("usage: vessel evidence accept <model>...|--all");
+    const picked = names.includes("--all") ? updates : names.map((n) => updates.find((u) => u.model === n) ?? fail(`nothing newer for: ${n}`));
+    if (!picked.length) return console.log("nothing newer to accept");
+    acceptEvidence(picked);
+    return console.log(`accepted: ${picked.map((u) => u.model).join(", ")}`);
+  }
+  if (args.length) return fail(`unknown argument: ${args[0]}\n\n${USAGE.evidence}`);
+  if (!updates.length) return console.log("your scores are as new as the ones that came with vessel");
+  const cell = (e?: EvidenceEntry) => (e ? `${e.score.toFixed(2)} (${e.reviewed})` : "-");
+  console.log(table([["model", "yours", "newer"], ...updates.map((u) => [u.model, cell(u.mine), cell(u.shipped)])]));
+  console.log("\nvessel evidence accept <model>, or --all");
 }
 
 function cmdSessions() {
@@ -166,6 +201,7 @@ try {
   switch (cmd) {
     case undefined: case "tui": await cmdTui(); break;
     case "roster": await cmdRoster(); break;
+    case "evidence": cmdEvidence(rest); break;
     case "sessions": cmdSessions(); break;
     case "logs": cmdLogs(rest[0]); break;
     case "run": {
