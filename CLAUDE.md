@@ -1,6 +1,6 @@
 # Living software rules
 
-- No price, level, date, account or market view in code, a prompt or a file a job reads. Fetch it, or take it as an input and validate it.
+- No position, order, level, price, date, account or market view in code, a prompt, a doc or a goal. Read it or work it out live, and validate it.
 - What the owner says in chat is an input for that day. Save it as a dated record.
 - One home per fact, with source, date and end date. Change the home and retire every copy in the same PR.
 - When something changes, work out again everything that follows from it, and mark what is still being worked out.
